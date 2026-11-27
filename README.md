@@ -150,6 +150,24 @@ The algorithm recalibrates per brand, per garment type. A Medium at Zara ≠ a M
 ## Project Structure
 
 ```text
+mobile/src/                    # Cross-Platform React Native (Expo) Client (MVP 1)
+├── constants/
+│   └── theme.ts               # Obsidian/indigo design tokens, radii, typography
+├── types/
+│   └── index.ts               # BiometricProfile, GarmentPreset, FitRecommendation
+├── services/
+│   └── mockFitService.ts      # Pure dimensional ease calculation engine & presets
+├── components/
+│   ├── Header.tsx             # Brand header with status pills
+│   ├── Card.tsx               # Elevated container with hairline borders
+│   ├── Button.tsx             # Primary, secondary & outline buttons
+│   ├── FitScoreBadge.tsx      # Match confidence and recommended size pill
+│   └── DimensionBar.tsx       # Tension & ease progress bar (Chest, Shoulder, Length)
+└── screens/
+    ├── ScanScreen.tsx         # Garment specification selector & OCR mock viewport
+    ├── ResultsScreen.tsx      # Sizing prediction card, dimensional breakdown & feedback
+    └── ProfileScreen.tsx      # Biometric input form (Imperial/Metric & silhouette ease)
+
 api/src/
 ├── app.ts                     # Express app factory — middleware stack, route mounts
 ├── server.ts                  # Process entry point — binds to PORT
@@ -211,15 +229,15 @@ Deliberate choices made in the auth layer — not accidental:
 | `FC-011` | Fit History | ⬜ Planned | Past recommendations + accuracy |
 | `FC-012` | Measurement Update | ⬜ Planned | Update measurements, track over time |
 
-### 🏃 Sprint 3 — Mobile App
+### 🏃 Sprint 3 — Mobile App (MVP 1 Interactive Prototype)
 
 | Ticket | Feature | Status | Notes |
 |--------|---------|--------|-------|
-| `FC-013` | Auth Screens | ⬜ Planned | Login/Register in React Native |
-| `FC-014` | Measurement Input UI | ⬜ Planned | Body measurement form |
-| `FC-015` | Camera Integration | ⬜ Planned | Capture or select size chart |
-| `FC-016` | Results Screen | ⬜ Planned | Recommendation with fit notes |
-| `FC-017` | Feedback UI | ⬜ Planned | Post-purchase rating flow |
+| `FC-013` | Auth Screens | ⬜ Planned | Mobile session persistence & token refresh |
+| `FC-014` | Measurement Input UI | ✅ MVP 1 | Biometric profile calibration (Imperial/Metric & silhouette ease) |
+| `FC-015` | Sizing Ingestion / Scan UI | ✅ MVP 1 | Garment preset selector & OCR viewport simulation |
+| `FC-016` | Results Screen | ✅ MVP 1 | Confidence score badge, dimensional ease breakdown & drape notes |
+| `FC-017` | Feedback UI | ✅ MVP 1 | Post-purchase feedback calibration buttons |
 
 ---
 
