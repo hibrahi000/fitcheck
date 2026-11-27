@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { DimensionValue, StyleSheet, Text, View } from 'react-native';
 import { THEME } from '../constants/theme';
 import { DimensionAssessment } from '../types';
 
@@ -21,6 +21,8 @@ export const DimensionBar: React.FC<DimensionBarProps> = ({ assessment, unit }) 
     ? THEME.colors.accentRose
     : THEME.colors.accentAmber;
 
+  const widthStyle: DimensionValue = `${tensionPercent}%`;
+
   return (
     <View style={styles.container}>
       <View style={styles.labelRow}>
@@ -40,7 +42,7 @@ export const DimensionBar: React.FC<DimensionBarProps> = ({ assessment, unit }) 
           style={[
             styles.fill,
             {
-              width: ,
+              width: widthStyle,
               backgroundColor: statusColor,
             },
           ]}
@@ -49,7 +51,7 @@ export const DimensionBar: React.FC<DimensionBarProps> = ({ assessment, unit }) 
 
       <View style={styles.footerRow}>
         <Text style={styles.easeText}>
-          Ease Allowance: {ease >= 0 ?  : ease} {unit}
+          Ease Allowance: {ease >= 0 ? `+${ease}` : `${ease}`} {unit}
         </Text>
         <Text style={styles.tensionLabel}>
           Tension: {tensionPercent}%
