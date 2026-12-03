@@ -253,9 +253,9 @@ fitcheck/
 
 <div align="center">
 
-**Hashmat Ibrahimi** — Senior Software Engineer (7+ years building production APIs, distributed platforms, and AI-enabled systems).
+**Hashmat Ibrahimi** — Senior Software Engineer (6+ years building production APIs, distributed platforms, and AI-enabled systems).
 
-[![Portfolio](https://img.shields.io/badge/Portfolio-0071E3?style=for-the-badge&logo=safari&logoColor=white)](https://hibrahi000.github.io/)
+[![Portfolio](https://img.shields.io/badge/Portfolio-0F7652?style=for-the-badge&logo=safari&logoColor=white)](https://hibrahi000.github.io/)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/hashmat-ibrahimi)
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hibrahi000/fitcheck)
 
