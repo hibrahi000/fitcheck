@@ -10,238 +10,74 @@
 
 <br /><br />
 
-[![FitCheck](https://img.shields.io/badge/FitCheck-AI%20Powered-FF6B35?style=for-the-badge&labelColor=1a1a2e)](https://github.com/Hibrahi000/fitcheck)
-[![Status](https://img.shields.io/badge/Status-In%20Development-00d4aa?style=for-the-badge&labelColor=1a1a2e)](https://github.com/Hibrahi000/fitcheck)
+[![FitCheck](https://img.shields.io/badge/FitCheck-AI%20Powered-FF6B35?style=for-the-badge&labelColor=1a1a2e)](https://github.com/hibrahi000/fitcheck)
+[![Status](https://img.shields.io/badge/Status-Active%20Development-00d4aa?style=for-the-badge&labelColor=1a1a2e)](https://github.com/hibrahi000/fitcheck)
 [![Node.js](https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white&labelColor=1a1a2e)](https://nodejs.org)
+[![FastAPI](https://img.shields.io/badge/Python-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white&labelColor=1a1a2e)](https://fastapi.tiangolo.com/)
 [![License](https://img.shields.io/badge/License-MIT-e94560?style=for-the-badge&labelColor=1a1a2e)](LICENSE)
 
 <br />
 
-[The Problem](#the-problem) &nbsp;·&nbsp; [How It Works](#how-it-works) &nbsp;·&nbsp; [Tech Stack](#tech-stack) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Project Board](#project-board) &nbsp;·&nbsp; [Getting Started](#getting-started) &nbsp;·&nbsp; [API Docs](#api-docs)
+[Overview](#overview) &nbsp;·&nbsp; [Architecture & Data Flow](#architecture--data-flow) &nbsp;·&nbsp; [Tech Stack](#tech-stack) &nbsp;·&nbsp; [Local Setup](#local-setup) &nbsp;·&nbsp; [Project Structure](#project-structure) &nbsp;·&nbsp; [API Reference](#api-reference)
 
 </div>
 
 ---
 
-## The Problem
+## Overview
 
-**30-40% of online clothing gets returned.** The #1 reason? Wrong fit.
+**30–40% of online clothing purchases are returned**, primarily due to inconsistent sizing across brands—a Medium at Zara does not map cleanly to a Medium at H&M.
 
-Size charts are inconsistent across brands — a Medium at Zara is not a Medium at H&M. Existing solutions are one-shot predictions with no learning loop. Nobody builds a fit profile that actually gets smarter with every purchase.
+**FitCheck** is a cross-platform, AI-assisted apparel fit prediction system that combines user biometric profiles, automated size-chart ingestion (OCR + LLM vision workflows), and post-purchase calibration feedback so sizing recommendations become more accurate per brand and garment type over time.
 
-**FitCheck fixes that.**
-
----
-
-<table>
-<tr>
-<td align="center" width="33%">
-<h3>📏 Smart Fit Profile</h3>
-Enter your measurements once. Your profile grows more accurate with every purchase you rate.
-</td>
-<td align="center" width="33%">
-<h3>🤖 OCR Size Charts</h3>
-Screenshot any brand's chart. Tesseract + OpenAI Vision extract the data automatically — no manual input.
-</td>
-<td align="center" width="33%">
-<h3>🔄 Brand Calibration</h3>
-The algorithm recalibrates per brand, per garment type. A Medium at Zara ≠ a Medium at H&M.
-</td>
-</tr>
-</table>
+| Capability | Summary |
+| :--- | :--- |
+| **Smart Fit Profile** | Users record body measurements and preferred ease once (Imperial or Metric); profiles evolve with every rated purchase. |
+| **OCR + LLM Chart Ingestion** | Screenshot any retailer's size chart. A Python/FastAPI service runs Tesseract OCR with an OpenAI Vision fallback to parse unstructured tables into strict JSON. |
+| **Brand Calibration Loop** | Compares user dimensions against parsed garment charts and adjusts confidence per brand and garment category using post-purchase fit feedback. |
 
 ---
 
-## How It Works
+## Architecture & Data Flow
+
+FitCheck separates mobile UX, core domain persistence, and computer-vision/LLM parsing into dedicated services:
 
 ```text
-📏 Enter your measurements once
-      ↓
-📸 Screenshot any size chart
-      ↓
-🤖 OCR extracts the data automatically
-      ↓
-📊 Algorithm compares your body to the chart
-      ↓
-✅ "You're a Medium — slightly loose in chest, fitted at waist"
-      ↓
-🔄 Rate the fit after purchase → predictions get smarter
+┌────────────────────────────────────────────────────────────────┐
+│                 MOBILE CLIENT (mobile/)                        │
+│              React Native + Expo + TypeScript                  │
+│   [ Profile / Measurements ]  [ Chart Scan ]  [ Fit Results ]  │
+└───────────────────────────────┬────────────────────────────────┘
+                                │ HTTPS / REST (JWT Bearer)
+                                ▼
+┌────────────────────────────────────────────────────────────────┐
+│                CORE API SERVICE (api/)                         │
+│            Node.js + Express + TypeScript + Zod                │
+│   • Auth (JWT + bcrypt) & request schema validation            │
+│   • Biometric profile, recommendation & feedback orchestration │
+│   • Prisma ORM persistence & Redis caching/queue support       │
+└──────────────┬────────────────────────────────┬────────────────┘
+               │ Prisma ORM / TCP               │ HTTP (multipart / JSON)
+               ▼                                ▼
+┌──────────────────────────────┐  ┌──────────────────────────────┐
+│    DATA LAYER (Docker)       │  │ OCR / LLM SERVICE            │
+│  • PostgreSQL 16 (Prisma)    │  │ (ocr-service/)               │
+│    Users, UserMeasurements,  │  │ Python + FastAPI             │
+│    SizeCharts, Feedback,     │  │ 1. Image preprocessing       │
+│    Recommendations,          │  │ 2. Tesseract OCR extraction  │
+│    BrandCalibrations         │  │ 3. OpenAI Vision LLM         │
+│  • Redis 7 (cache / jobs)    │  │    fallback & JSON normalize │
+└──────────────────────────────┘  └──────────────────────────────┘
 ```
 
----
+### End-to-End Data Flow
 
-## Tech Stack
+1. **Profile Calibration (`mobile/` → `api/` → `PostgreSQL`)**: The user saves body measurements and silhouette ease preferences in the React Native (Expo) client. The TypeScript/Node.js API validates payloads via Zod middleware and persists them through Prisma ORM.
+2. **Size-Chart Ingestion (`mobile/` → `api/` → `ocr-service/`)**: The user uploads or scans a brand size chart. The Node.js API forwards the image to the Python/FastAPI `ocr-service`.
+3. **OCR / LLM Parsing (`ocr-service/`)**: FastAPI preprocesses the chart and runs **Tesseract OCR** first for fast local text extraction; complex layouts, low-contrast tables, or ambiguous units fall back to an **OpenAI Vision LLM** workflow that normalizes measurements into a structured JSON schema (e.g., `{"S": {"chest": 36, "waist": 30}, ...}`).
+4. **Fit Recommendation & Feedback Loop (`api/` → `PostgreSQL` → `mobile/`)**: The API scores the user's measurements against the normalized chart, returns a recommended size with per-dimension ease notes and confidence score, and updates per-brand calibration weights when the user submits post-purchase fit feedback.
 
-### 📱 Mobile
-
-![React Native](https://img.shields.io/badge/React_Native-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Expo](https://img.shields.io/badge/Expo-000020?style=flat-square&logo=expo&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
-
-### ⚙️ API
-
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express-000000?style=flat-square&logo=express&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-2D3748?style=flat-square&logo=prisma&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=flat-square&logo=postgresql&logoColor=white)
-![Zod](https://img.shields.io/badge/Zod-3E67B1?style=flat-square&logo=zod&logoColor=white)
-
-### 🧠 OCR / AI
-
-![Tesseract](https://img.shields.io/badge/Tesseract_OCR-4285F4?style=flat-square&logo=google&logoColor=white)
-![OpenAI](https://img.shields.io/badge/OpenAI_Vision-412991?style=flat-square&logo=openai&logoColor=white)
-
-### 🔧 DevOps & Testing
-
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
-![Jest](https://img.shields.io/badge/Jest-C21325?style=flat-square&logo=jest&logoColor=white)
-
----
-
-## Architecture
-
-```text
-┌─────────────────────────────────────────────────────-┐
-│                    MOBILE APP                        │
-│              React Native + Expo + TS                │
-│                                                      │
-│   [ Auth ]  [ Measurements ]  [ Scan ]  [ Results ]  │
-│      │            │              │           │       │
-└──────┼────────────┼──────────────┼───────────┼───────┘
-       │            │              │           │
-       ▼            ▼              ▼           ▼
-┌─────────────────────────────────────────────────────-┐
-│                   API GATEWAY                        │
-│           Node.js + Express + TypeScript             │
-│                                                      │
-│   [ Auth ]  [ Measurements ]  [ Charts ]  [ Recs ]   │
-│      │            │              │           │       │
-│      ▼            ▼              ▼           ▼       │
-│  ┌───────────────────────────────────────────────┐   │
-│  │           Prisma ORM + PostgreSQL             │   │
-│  │                                               │   │
-│  │  Users · Measurements · SizeCharts            │   │
-│  │  Recommendations · Feedback · Calibrations    │   │
-│  └───────────────────────────────────────────────┘   │
-└──────────────────────┬──────────────────────────────-┘
-                       │
-                       │ image upload
-                       ▼
-┌─────────────────────────────────────────────────────┐
-│                OCR INGESTION PIPELINE               │
-│            Tesseract OCR + OpenAI Vision            │
-│                                                     │
-│   [ Tesseract ] ──→ [ OpenAI Vision (fallback) ]    │
-│         │                    │                      │
-│         ▼                    ▼                      │
-│   ┌─────────────────────────────────────────┐       │
-│   │  Structured Size Data (JSON)            │       │
-│   │  "S": { chest: 36, waist: 30 }          │       │
-│   │  "M": { chest: 38, waist: 32 }          │       │
-│   │  "L": { chest: 40, waist: 34 }          │       │
-│   └─────────────────────────────────────────┘       │
-└─────────────────────────────────────────────────────┘
-```
-
----
-
-## Project Structure
-
-```text
-mobile/src/                    # Cross-Platform React Native (Expo) Client (MVP 1)
-├── constants/
-│   └── theme.ts               # Obsidian/indigo design tokens, radii, typography
-├── types/
-│   └── index.ts               # BiometricProfile, GarmentPreset, FitRecommendation
-├── services/
-│   └── mockFitService.ts      # Pure dimensional ease calculation engine & presets
-├── components/
-│   ├── Header.tsx             # Brand header with status pills
-│   ├── Card.tsx               # Elevated container with hairline borders
-│   ├── Button.tsx             # Primary, secondary & outline buttons
-│   ├── FitScoreBadge.tsx      # Match confidence and recommended size pill
-│   └── DimensionBar.tsx       # Tension & ease progress bar (Chest, Shoulder, Length)
-└── screens/
-    ├── ScanScreen.tsx         # Garment specification selector & OCR mock viewport
-    ├── ResultsScreen.tsx      # Sizing prediction card, dimensional breakdown & feedback
-    └── ProfileScreen.tsx      # Biometric input form (Imperial/Metric & silhouette ease)
-
-api/src/
-├── app.ts                     # Express app factory — middleware stack, route mounts
-├── server.ts                  # Process entry point — binds to PORT
-├── config/
-│   └── prisma.ts              # PrismaClient singleton (globalThis hot-reload safe)
-├── middleware/
-│   ├── auth.middleware.ts     # Bearer token verification, req.user augmentation
-│   └── validate.middleware.ts # Reusable Zod validation middleware factory
-├── routes/
-│   ├── auth.routes.ts         # POST /register, POST /login, GET /me
-│   └── measurements.ts        # POST /measurements (built, pending mount — FC-004)
-├── schema/
-│   ├── auth.schema.ts         # registerSchema, loginSchema + inferred types
-│   └── measurements.schema.ts # createMeasurementSchema with at-least-one refine
-├── controllers/               # (planned) thin handlers delegating to services
-├── services/                  # (planned) business logic layer
-└── types/                     # (planned) shared TypeScript interfaces
-```
-
----
-
-## Security Decisions
-
-Deliberate choices made in the auth layer — not accidental:
-
-| Decision | Where | Why |
-|----------|-------|-----|
-| Generic login error message | `POST /login` | Prevents user enumeration — attacker can't tell if an email is registered |
-| Prisma `select` over fetch-then-strip | `GET /me` | `password_hash` is never fetched from the DB at all, not just hidden from the response |
-| bcrypt cost factor 10 | `SALT_ROUNDS = 10` | 2^10 rounds — industry default balancing brute-force resistance and server latency |
-| Minimal JWT payload | `{ userId, email }` only | JWT payloads are base64-encoded, not encrypted — sensitive fields never go in |
-| `TokenExpiredError` vs `JsonWebTokenError` | `auth.middleware.ts` | Clients know whether to re-authenticate (expired) or treat the token as tampered (invalid) |
-
----
-
-## Project Board
-
-> Tracking development across 3 sprints. Each ticket follows `FC-XXX` naming.
-
-### 🏃 Sprint 1 — Foundation
-
-| Ticket | Feature | Status | Notes |
-|--------|---------|--------|-------|
-| `FC-001` | User Registration | ✅ Done | Zod validation, bcrypt hashing, Prisma, JWT on register |
-| `FC-002` | User Login + Auth | ✅ Done | POST /login, GET /me, JWT middleware, validate middleware |
-| `FC-003` | Auth Middleware & Schema Layer | ✅ Done | authenticate, validate factory, measurement schema |
-| `FC-004` | Measurement Input | 🔨 Up Next | Handler built — needs mounting in app.ts + integration test |
-| `FC-005` | Measurement Retrieval | ⬜ Planned | GET current measurements for authed user |
-| `FC-006` | Size Chart Upload | ⬜ Planned | Image upload → trigger OCR |
-| `FC-007` | OCR Processing | ⬜ Planned | Tesseract + OpenAI Vision pipeline |
-| `FC-008` | Size Recommendation | ⬜ Planned | Compare measurements to chart → result |
-
-### 🏃 Sprint 2 — Feedback Loop
-
-| Ticket | Feature | Status | Notes |
-|--------|---------|--------|-------|
-| `FC-009` | Purchase Feedback | ⬜ Planned | Rate actual fit after buying |
-| `FC-010` | Brand Calibration | ⬜ Planned | ML adjusts per user per brand |
-| `FC-011` | Fit History | ⬜ Planned | Past recommendations + accuracy |
-| `FC-012` | Measurement Update | ⬜ Planned | Update measurements, track over time |
-
-### 🏃 Sprint 3 — Mobile App (MVP 1 Interactive Prototype)
-
-| Ticket | Feature | Status | Notes |
-|--------|---------|--------|-------|
-| `FC-013` | Auth Screens | ⬜ Planned | Mobile session persistence & token refresh |
-| `FC-014` | Measurement Input UI | ✅ MVP 1 | Biometric profile calibration (Imperial/Metric & silhouette ease) |
-| `FC-015` | Sizing Ingestion / Scan UI | ✅ MVP 1 | Garment preset selector & OCR viewport simulation |
-| `FC-016` | Results Screen | ✅ MVP 1 | Confidence score badge, dimensional ease breakdown & drape notes |
-| `FC-017` | Feedback UI | ✅ MVP 1 | Post-purchase feedback calibration buttons |
-
----
-
-## Data Model
+### Relational Data Model
 
 ```text
 Users
@@ -258,107 +94,158 @@ Users
 
 ---
 
-## Getting Started
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Mobile Client (`mobile/`)** | React Native, Expo, TypeScript |
+| **Core API (`api/`)** | Node.js, Express, TypeScript, Prisma ORM, Zod, JWT, bcryptjs |
+| **OCR & LLM Service (`ocr-service/`)** | Python, FastAPI, Tesseract OCR, OpenAI Vision API |
+| **Data & Infrastructure** | PostgreSQL 16, Redis 7, Docker, Docker Compose, ESLint, Prettier |
+
+---
+
+## Local Setup
 
 ### Prerequisites
 
-- Node.js 18+
-- Docker & Docker Compose
-- PostgreSQL (or use the Docker container)
+- **Node.js** `18+` & **npm**
+- **Python** `3.11+` (and local Tesseract binary if running `ocr-service` outside Docker)
+- **Docker** & **Docker Compose** (for PostgreSQL 16 and Redis 7)
+- **Expo Go** app or iOS Simulator / Android Emulator (for the mobile client)
 
-### Setup
+### 1. Clone Repository & Start Infrastructure
 
 ```bash
-# clone
-git clone https://github.com/Hibrahi000/fitcheck.git
+git clone https://github.com/hibrahi000/fitcheck.git
 cd fitcheck
 
-# start the database
-docker-compose up -d
+# Start PostgreSQL 16 (port 5432) and Redis 7 (port 6379)
+docker compose up -d
+```
 
-# install dependencies
+### 2. Configure & Run the TypeScript / Node.js API (`api/`)
+
+```bash
 cd api
 npm install
 
-# environment
+# Create local environment file from example and fill in values
 cp .env.example .env
-# edit .env with your DATABASE_URL and JWT_SECRET
 
-# run migrations
+# Generate Prisma client and apply migrations
 npx prisma migrate dev
 
-# start dev server (hot reload)
+# Start API dev server with hot reload (http://localhost:3000)
 npm run dev
 ```
 
-Server runs at `http://localhost:3000`
+### 3. Configure & Run the Python / FastAPI OCR Service (`ocr-service/`)
+
+```bash
+cd ocr-service
+
+# Option A: Local Python virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# Option B: Build and run via Docker
+docker build -t fitcheck-ocr .
+docker run --rm -p 8000:8000 --env-file .env fitcheck-ocr
+```
+
+### 4. Run the React Native / Expo Mobile App (`mobile/`)
+
+```bash
+cd mobile
+npm install
+npm start
+# Or launch a specific target: npm run ios | npm run android | npm run web
+```
 
 ### Environment Variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DATABASE_URL` | ✅ | PostgreSQL connection string — `postgresql://user:pass@host:5432/fitcheck` |
-| `JWT_SECRET` | ✅ | Secret key for signing and verifying JWTs — use a long random string in production |
-| `PORT` | ❌ | HTTP port the server listens on (default: `3000`) |
+| Variable | Service | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `DATABASE_URL` | `api` | ✅ | PostgreSQL connection URI (`postgresql://postgres:fitcheck@localhost:5432/fitcheck`) |
+| `JWT_SECRET` | `api` | ✅ | Signing secret for access tokens (use a strong random value in production) |
+| `PORT` | `api` | ❌ | HTTP port for the Express server (default: `3000`) |
+| `OCR_SERVICE_URL` | `api` | ❌ | Base URL for the FastAPI OCR service (default: `http://localhost:8000`) |
+| `OPENAI_API_KEY` | `ocr-service` | ❌ | API key for OpenAI Vision LLM fallback when OCR confidence is low |
 
-### Quick Test
+### Quick API Smoke Test
 
 ```bash
-# register
+# Register a user
 curl -X POST http://localhost:3000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email": "test@example.com", "password": "securepass123", "name": "Test User"}'
 
-# login → copy the token from the response
+# Log in and copy the returned JWT token
 curl -X POST http://localhost:3000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email": "test@example.com", "password": "securepass123"}'
 
-# get current user (paste your token)
+# Fetch authenticated profile
 curl http://localhost:3000/api/v1/auth/me \
   -H "Authorization: Bearer <token>"
 ```
 
 ---
 
-## API Docs
+## Project Structure
 
-### Auth — `/api/v1/auth`
-
-| Method | Endpoint | Auth | Status | Description |
-|--------|----------|------|--------|-------------|
-| `POST` | `/api/v1/auth/register` | ❌ | ✅ Live | Create account, returns JWT |
-| `POST` | `/api/v1/auth/login` | ❌ | ✅ Live | Login → JWT token |
-| `GET`  | `/api/v1/auth/me` | 🔒 JWT | ✅ Live | Get current user (no password) |
-
-### Measurements — `/api/v1/measurements`
-
-| Method | Endpoint | Auth | Status | Description |
-|--------|----------|------|--------|-------------|
-| `POST` | `/api/v1/measurements` | 🔒 JWT | 🔨 In Progress | Handler built, mounting in FC-004 |
-| `GET`  | `/api/v1/measurements` | 🔒 JWT | ⬜ Planned | Get current measurements |
-
-### Size Charts & Recommendations
-
-| Method | Endpoint | Auth | Status | Description |
-|--------|----------|------|--------|-------------|
-| `POST` | `/api/v1/size-charts` | 🔒 JWT | ⬜ Planned | Upload size chart image |
-| `GET`  | `/api/v1/recommendations/:id` | 🔒 JWT | ⬜ Planned | Get size recommendation |
-| `POST` | `/api/v1/feedback` | 🔒 JWT | ⬜ Planned | Submit fit feedback |
+```text
+fitcheck/
+├── docker-compose.yml             # PostgreSQL 16 + Redis 7 local infrastructure
+├── mobile/                        # Cross-Platform React Native (Expo) Client
+│   ├── App.tsx
+│   └── src/
+│       ├── components/            # Header, Card, Button, FitScoreBadge, DimensionBar
+│       ├── constants/theme.ts     # Design tokens, radii, typography
+│       ├── screens/               # ScanScreen, ResultsScreen, ProfileScreen
+│       ├── services/              # Dimensional ease calculation engine & presets
+│       └── types/                 # BiometricProfile, GarmentPreset, FitRecommendation
+├── api/                           # Node.js + Express + TypeScript + Prisma API
+│   ├── prisma/                    # Prisma schema & migrations
+│   └── src/
+│       ├── app.ts                 # Express app factory & middleware stack
+│       ├── server.ts              # Process entry point
+│       ├── config/prisma.ts       # Hot-reload-safe PrismaClient singleton
+│       ├── middleware/            # JWT Bearer auth & Zod validation factory
+│       ├── routes/                # Auth & measurement route modules
+│       └── schema/                # Zod validation schemas & inferred types
+└── ocr-service/                   # Python + FastAPI OCR / LLM Microservice
+    ├── Dockerfile
+    ├── requirements.txt
+    └── app/                       # Tesseract OCR & OpenAI Vision parsing pipeline
+```
 
 ---
 
-## Engineering & Architecture Notes
+## API Reference
 
-Key implementation patterns enforced across the backend API:
+| Method | Endpoint | Auth | Status | Description |
+| :--- | :--- | :---: | :---: | :--- |
+| `POST` | `/api/v1/auth/register` | Public | ✅ Live | Create user account and issue JWT |
+| `POST` | `/api/v1/auth/login` | Public | ✅ Live | Authenticate credentials and issue JWT |
+| `GET` | `/api/v1/auth/me` | JWT | ✅ Live | Fetch current user profile (excludes `password_hash`) |
+| `POST` | `/api/v1/measurements` | JWT | 🔨 In Progress | Persist user biometric measurements |
+| `GET` | `/api/v1/measurements` | JWT | ⬜ Planned | Retrieve current measurements |
+| `POST` | `/api/v1/size-charts` | JWT | ⬜ Planned | Upload chart image → trigger `ocr-service` pipeline |
+| `GET` | `/api/v1/recommendations/:id` | JWT | ⬜ Planned | Compute size recommendation and dimensional ease |
+| `POST` | `/api/v1/feedback` | JWT | ⬜ Planned | Record post-purchase fit rating for brand calibration |
 
-- **Non-throwing schema validation (`safeParse` middleware factory)** — `validate.middleware.ts` wraps Zod's `safeParse` in a higher-order Express middleware factory rather than calling `.parse()` inside controllers. Invalid payloads short-circuit at the routing boundary with structured `400 Bad Request` field-level diagnostics before controller logic or database connections are invoked.
+---
 
-- **Strict TypeScript module augmentation (`declare global namespace Express`)** — Rather than casting `req as any` across protected routes, `auth.middleware.ts` extends `Express.Request` at the compiler level so `req.user` (`{ userId, email }`) is strictly typed across all downstream handlers.
+## Security & Engineering Notes
 
-- **Hot-reload connection pool safety (`globalThis` Prisma singleton)** — `ts-node-dev` re-evaluates module imports on every file change during local development. Caching the `PrismaClient` instance on `globalThis` in `config/prisma.ts` prevents connection pool exhaustion against PostgreSQL across hot reloads while maintaining a clean single-instance initialization in production.
-
-- **Zero-leak authentication responses** — `/login` enforces identical error semantics (`"Invalid email or password"`) across both missing-account and bad-credential states to prevent user enumeration, while `GET /me` uses explicit Prisma `select` projections so `password_hash` never crosses the database wire.
+- **Non-throwing schema validation (`safeParse` middleware factory):** `validate.middleware.ts` validates payloads at the route boundary and returns structured `400 Bad Request` field diagnostics before controller logic or DB connections run.
+- **Zero-leak authentication:** `POST /login` returns uniform error messages across missing accounts and wrong passwords to prevent user enumeration, bcrypt runs with cost factor 10, JWT payloads contain only `{ userId, email }`, and `GET /me` uses explicit Prisma `select` projections so `password_hash` never leaves the database.
+- **Hot-reload connection pool safety:** `config/prisma.ts` caches `PrismaClient` on `globalThis` so `ts-node-dev` reloads do not exhaust PostgreSQL connections.
+- **Typed Express augmentation:** `auth.middleware.ts` augments `Express.Request` so `req.user` is strictly typed across protected routes without `as any` casts.
 
 ---
 
@@ -366,21 +253,10 @@ Key implementation patterns enforced across the backend API:
 
 <div align="center">
 
-**Hashmat Ibrahimi** — Backend & Full-Stack Engineer, 7+ years building production APIs and GraphQL platforms.
+**Hashmat Ibrahimi** — Senior Software Engineer (7+ years building production APIs, distributed platforms, and AI-enabled systems).
 
-<br />
-
-[![Portfolio](https://img.shields.io/badge/Portfolio-0071E3?style=for-the-badge&logo=safari&logoColor=white)](https://hibrahi000.github.io)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://linkedin.com/in/hashmat-ibrahimi)
-[![Email](https://img.shields.io/badge/Email-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:Hashmat.ibrahimi.21@gmail.com)
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Hibrahi000/fitcheck)
-
-<br />
-
-<a href="https://github.com/Hibrahi000/fitcheck">
-  <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https%3A%2F%2Fgithub.com%2FHibrahi000%2Ffitcheck&color=FF6B35&bgcolor=1a1a2e&margin=10" alt="Scan to open repo on mobile" />
-</a>
-
-<sub>Scan to open on mobile</sub>
+[![Portfolio](https://img.shields.io/badge/Portfolio-0071E3?style=for-the-badge&logo=safari&logoColor=white)](https://hibrahi000.github.io/)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/hashmat-ibrahimi)
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hibrahi000/fitcheck)
 
 </div>
